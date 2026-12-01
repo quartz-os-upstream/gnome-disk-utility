@@ -1,0 +1,37 @@
+name: Sync upstream
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '29 4 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Fast-forward the upstream branch and copy release tags
+        env:
+          SYNC_TOKEN: ${{ github.token }}
+          UPSTREAM_URL: https://gitlab.gnome.org/GNOME/gnome-disk-utility.git
+          TRACKING_BRANCH: main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --quiet sync
+          cd sync
+          git remote add upstream "$UPSTREAM_URL"
+          git remote add origin "https://x-access-token@github.com/$GITHUB_REPOSITORY.git"
+
+          # Fetch upstream without checking out or running its code.
+          git fetch --quiet --tags upstream "refs/heads/$TRACKING_BRANCH:refs/remotes/upstream/source"
+
+          # Limit the credentials to this push. Git rejects rewritten history.
+          git -c credential.helper= -c 'credential.helper=!f() { printf "password=%s\n" "$SYNC_TOKEN"; }; f' \
+            push --atomic origin "refs/remotes/upstream/source:refs/heads/$TRACKING_BRANCH" --tags
